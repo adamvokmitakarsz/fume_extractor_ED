@@ -9,10 +9,21 @@
 
 LiquidCrystalDevice_t disp;
 char disp_text[2][17];
-char a[8];
-volatile uint16_t adcval = 69;
 
-enum
+volatile uint16_t adcval = 69;
+volatile uint8_t  fanspeed = 0;
+volatile uint8_t  lightval = 0;
+
+uint16_t map(uint16_t x, uint16_t inLow, uint16_t inHigh, uint16_t outLow, uint16_t outHigh){
+	return (uint32_t)(x - inLow) * (outHigh - outLow) / (inHigh - inLow) + outLow;
+}
+uint8_t adc_to_percent(uint16_t adc){
+	return (uint8_t) map(adc, 0, 1024, 0, 100);
+}
+
+
+
+volatile enum 
 {
 	FanControl,
 	LightControl
@@ -45,6 +56,8 @@ void init_timer0()
 {
 	TCCR0A = 0b10100011; // pwm A, pwm B, wgm00 = wgm01 = 1 (pwm)
 	TCCR0B = 0b00000001; // wgm02 (pwm), prescaler = 1;
+	OCR0A = 0;
+	OCR0B = 0;
 }
 
 void init_timer2()
@@ -80,11 +93,13 @@ ISR(TIMER2_COMPA_vect) // speed control
 	case FanControl:
 	{
 		OCR0A = adcval / 4;
+		fanspeed = adc_to_percent(adcval);
 		break;
 	}
 	case LightControl:
 	{
 		OCR0B = adcval / 4;
+		lightval = adc_to_percent(adcval);
 		break;
 	}
 	}
@@ -94,28 +109,33 @@ int main()
 {
 	cli();
 
-	initADC();
 	i2c_master_init(I2C_SCL_FREQUENCY_100);
 	disp = lq_init(0x27, 16, 2, LCD_5x8DOTS);
-	init_timer0();
-	init_timer2();
-
-	DDRD |= (1 << 6) | (1 << 5); // PWM output pins as output;
-	PORTD |= (1 << 2);			 // pull-up on PD2, button pulls to ground
-
-	init_int0();
-	Mode = FanControl;
-	sei();
-
 	lq_turnOnBacklight(&disp);
 
+	initADC();
+	init_timer0(); // init pwm
+	init_timer2(); // init timer interrupt
+	init_int0();   // init button interrupt
+
+	DDRD  |= (1 << 6) | (1 << 5); // PWM output pins as output;
+	PORTD |= (1 << 2);			  // pull-up on PD2, button pulls to ground
+
+	Mode = FanControl;
+
+	sei();
+
+	
 	while (1) // display and some logic
 	{
+		//lq_clear(&disp);
 		lq_setCursor(&disp, 0, 0);
-		lq_print(&disp, "adsasd");
-		sprintf(a, "%d", adcval);
-		lq_print(&disp, a);
-
+		sprintf(disp_text[0], "ADC %4u|SET %3s", adcval, (Mode == FanControl)  ? "FAN" : "LED");
+		sprintf(disp_text[1], "FAN %3u%%LED %3u%%", fanspeed, lightval);
+		lq_print(&disp, disp_text[0]);
+		lq_setCursor(&disp, 1, 0);
+		lq_print(&disp, disp_text[1]);
+		
 		_delay_ms(250);
 	}
 	return 0;
