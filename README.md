@@ -17,6 +17,8 @@ So I built a simple fume extractor and light for soldering based on an Arduino N
 * Pressing the button toggles between setting the fan speed and light intensity
 * A 1602 I2C Display shows the current status.
 
+https://github.com/user-attachments/assets/1d7e221e-a1a0-449e-af34-cb8d33c90a0c
+
 ## Notes and limitations
 
 * This project was written in AVR C using PlatformIO. I tried to do things simply and logically.
